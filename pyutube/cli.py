@@ -48,18 +48,15 @@ import os
 import sys
 
 import typer
+from rich.markup import escape
+from yt_dlp.utils import DownloadCancelled, YoutubeDLError
 
 from pyutube.core.errors import handle_error
-from pyutube.core.exceptions import (
-    DownloadCancelledError,
-    InvalidInputError,
-    NoStreamAvailableError,
-    NoVideoFoundError,
-    PyutubeError,
-)
+from pyutube.core.exceptions import DownloadCancelledError, PyutubeError
 from pyutube.core.logger import logger
 from pyutube.core.network import check_internet_connection
 from pyutube.core.update_checker import UpdateChecker
+from pyutube.core.ytdlp_errors import clean_message, describe_error
 from pyutube.handlers import URLHandler
 from pyutube.services.DownloadService import DownloadService
 from pyutube.ui import console, error_console
@@ -87,6 +84,15 @@ video_option = typer.Option(False, "-f", "--footage", help="Download only video"
 version_option = typer.Option(False, "-v", "--version", help="Show the version number")
 
 
+def split_arguments(path: str, extra_args: list[str]) -> tuple[str, list[str]]:
+    """Separate the save path from the options forwarded to yt-dlp."""
+    if path.startswith("-"):
+        # Without a path, Click puts the first yt-dlp option in its place.
+        return os.getcwd(), [path, *extra_args]
+
+    return path, list(extra_args)
+
+
 @app.command(
     name="download",
     help="Download YouTube videos, audio, shorts, and playlists.",
@@ -108,13 +114,12 @@ def pyutube(
         console.print(f"Pyutube {__version__}")
         sys.exit()
 
-    UpdateChecker().check_for_updates()
-
     if url is None:
         error_console.print("❗ Missing argument 'URL'.")
         sys.exit(1)
 
     clear()
+    UpdateChecker().check_for_updates()
 
     if not check_internet_connection():
         sys.exit(1)
@@ -132,27 +137,8 @@ def pyutube(
 
     try:
         url_handler = URLHandler(url)
-        is_valid_link, link_type = url_handler.validate()
-
-        if not is_valid_link:
-            sys.exit(1)
-
-        yt_dlp_args = list(ctx.args)
-        if "--" in sys.argv:
-            dash_idx = sys.argv.index("--")
-            raw_before_dash = sys.argv[1:dash_idx]
-            raw_after_dash = sys.argv[dash_idx + 1 :]
-            yt_dlp_args = raw_after_dash
-            if path in raw_after_dash or path.startswith("-"):
-                non_option_args = [a for a in raw_before_dash if not a.startswith("-")]
-                if len(non_option_args) >= 2:
-                    path = non_option_args[1]
-                else:
-                    path = os.getcwd()
-        elif path and path.startswith("-"):
-            if path not in yt_dlp_args:
-                yt_dlp_args.insert(0, path)
-            path = os.getcwd()
+        _, link_type = url_handler.validate()
+        path, yt_dlp_args = split_arguments(path, ctx.args)
 
         download_service = DownloadService(
             url,
@@ -160,42 +146,30 @@ def pyutube(
             "",
             ytdlp_args=yt_dlp_args,
         )
-        if audio:
-            download_service.is_audio = True
-            preparation = download_service.download_preparing()
-            download_service.download_audio(preparation.video, preparation.video_audio)
-
-        elif video or link_type == "short":
-            preparation = download_service.download_preparing()
-            video_file = download_service.video_service.get_video_streams(
-                preparation.quality,
-                preparation.streams,
-            )
-            download_service.download_video(
-                preparation.video,
-                video_file,
-            )
-
+        if audio or video or link_type == "short":
+            download_service.is_audio = audio
+            download_service.download()
         elif link_type == "video":
             download_service.asking_video_or_audio()
-
-        elif link_type == "playlist":
-            download_service.get_playlist_links()
-
         else:
-            error_console.print("❗ Unsupported link type.")
-            sys.exit(1)
+            download_service.get_playlist_links()
     except DownloadCancelledError as e:
-        console.print(f"\n{e}", style="yellow")
+        console.print(f"\n{escape(str(e))}", style="yellow")
         sys.exit(0)
-    except (NoStreamAvailableError, NoVideoFoundError, InvalidInputError) as e:
-        error_console.print(f"❗ {e}")
-        sys.exit(1)
     except PyutubeError as e:
-        error_console.print(f"❗ {e}")
+        error_console.print(f"❗ {escape(str(e))}")
         sys.exit(1)
-    except SystemExit:
-        raise
+    except DownloadCancelled as e:
+        # The user asked yt-dlp to stop, e.g. with --break-on-existing.
+        console.print(f"\n{escape(clean_message(e))}", style="yellow")
+        sys.exit(0)
+    except YoutubeDLError as error:
+        description = describe_error(error)
+        if description is None:
+            handle_error(error, context="Executing pyutube CLI")
+        else:
+            error_console.print(f"❗ {escape(description)}")
+        sys.exit(1)
     except (KeyboardInterrupt, typer.Abort):
         console.print("\nOperation cancelled.", style="yellow")
         sys.exit(0)

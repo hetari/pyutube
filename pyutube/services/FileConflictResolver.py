@@ -35,7 +35,7 @@ class FileConflictResolver:
 
         choice = self.prompt_service.ask_rename_file(filename)
         if choice is None:
-            raise DownloadCancelledError("Download canceled by user.")
+            raise DownloadCancelledError()
 
         choice = choice.lower()
         if choice.startswith("rename"):
@@ -51,7 +51,7 @@ class FileConflictResolver:
             return None
 
         if choice.startswith("cancel"):
-            raise DownloadCancelledError("Download canceled by user.")
+            raise DownloadCancelledError()
 
         return filename
 

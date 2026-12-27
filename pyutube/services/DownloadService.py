@@ -1,9 +1,8 @@
 """High-level download coordinator for single videos and playlists."""
 
-from typing import Any, Optional
+from typing import Optional
 
 from pyutube.core.prompts import PromptService
-from pyutube.services.models import DownloadPreparation, FormatInfo, VideoInfo
 from pyutube.services.PlaylistDownloadService import PlaylistDownloadService
 from pyutube.services.SingleDownloadService import SingleDownloadService
 
@@ -25,7 +24,6 @@ class DownloadService:
         self.path = path
         self.quality = quality
         self.is_audio = is_audio
-        self.audio_format = "mp3"
         self.make_playlist_in_order = make_playlist_in_order
         self.ytdlp_args = list(ytdlp_args or [])
         self.prompt_service = prompt_service or PromptService()
@@ -42,14 +40,6 @@ class DownloadService:
             self._build_single_download_service,
             self.ytdlp_args,
         )
-
-    @property
-    def video_service(self) -> Any:
-        return self.single_download_service.video_service
-
-    @property
-    def file_service(self) -> Any:
-        return self.single_download_service.file_service
 
     def _build_single_download_service(
         self,
@@ -71,33 +61,9 @@ class DownloadService:
             conflict_resolver=self.single_download_service.conflict_resolver,
         )
 
-    def download(self, title_number: int = 0) -> Any:
+    def download(self, title_number: int = 0) -> None:
         self.single_download_service.is_audio = self.is_audio
-        return self.single_download_service.download(title_number)
-
-    def download_audio(
-        self,
-        video: VideoInfo,
-        video_audio: Optional[FormatInfo],
-        title_number: int = 0,
-    ) -> str:
-        return self.single_download_service.download_audio(
-            video,
-            video_audio,
-            title_number,
-        )
-
-    def download_video(
-        self,
-        video: VideoInfo,
-        video_stream: FormatInfo,
-        title_number: int = 0,
-    ) -> str:
-        return self.single_download_service.download_video(
-            video,
-            video_stream,
-            title_number,
-        )
+        self.single_download_service.download(title_number)
 
     def asking_video_or_audio(self) -> None:
         choice = self.prompt_service.asking_video_or_audio()
@@ -114,9 +80,3 @@ class DownloadService:
             self.path,
             self.quality,
         )
-
-    def download_preparing(self) -> DownloadPreparation:
-        self.single_download_service.is_audio = self.is_audio
-        preparation = self.single_download_service.prepare_download()
-        self.quality = preparation.quality
-        return preparation

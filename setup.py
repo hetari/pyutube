@@ -51,10 +51,10 @@ setup(
 
     include_package_data=True,
 
-    python_requires=">=3.9",
+    python_requires=">=3.11",
 
     install_requires=[
-        "yt-dlp==2026.03.17",
+        "yt-dlp[default,secretstorage]>=2026.12.12",
         "inquirer",
         "yaspin",
         "typer",

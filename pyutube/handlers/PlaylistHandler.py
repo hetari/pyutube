@@ -5,6 +5,8 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional, Tuple
 
+from rich.markup import escape
+
 from pyutube.core.exceptions import DownloadCancelledError
 from pyutube.core.prompts import PromptService
 from pyutube.services.models import PlaylistDownloadPlan
@@ -65,7 +67,7 @@ class PlaylistHandler:
         new_path = self.check_for_downloaded_videos(playlist_title, playlist_total)
 
         download_mode = self.prompt_service.ask_playlist_download_mode()
-        if download_mode is None:
+        if download_mode is None or download_mode == PromptService.cancel_prefix:
             console.print("Cancelled")
             return None
         if download_mode == "Download all":
@@ -110,7 +112,7 @@ class PlaylistHandler:
 
     @staticmethod
     def show_playlist_info(title, total):
-        console.print(f"\nPlaylist title: {title}\n", style="info")
+        console.print(f"\nPlaylist title: {escape(title)}\n", style="info")
         console.print(f"Total videos: {total}\n", style="info")
 
     def create_playlist_folder(self, title):

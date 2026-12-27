@@ -26,7 +26,7 @@ class VideoSearchService:
 
         if not video:
             logger.log("VideoSearchService.no_video_found", {"url": self.url})
-            raise NoVideoFoundError(f"No stream available for the url: {self.url}")
+            raise NoVideoFoundError(f"No video found for the URL: {self.url}")
 
         logger.log(
             "VideoSearchService.video_found",

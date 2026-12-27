@@ -2,8 +2,14 @@
 
 from typing import Any, Callable, Optional
 
+from rich.markup import escape
+from yt_dlp.utils import DownloadCancelled, YoutubeDLError
+
+from pyutube.core.exceptions import DownloadCancelledError, PyutubeError
+from pyutube.core.ytdlp_errors import clean_message, describe_error
 from pyutube.handlers.PlaylistHandler import PlaylistHandler
 from pyutube.services.SingleDownloadService import SingleDownloadService
+from pyutube.ui import error_console
 
 
 class PlaylistDownloadService:
@@ -52,6 +58,7 @@ class PlaylistDownloadService:
             title for title, _video_id in playlist_videos if _video_id in videos_selected
         ]
 
+        failed_count = 0
         for index, video_id in enumerate(videos_selected):
             title_number = (
                 int(selected_titles[index].split("__")[0]) if make_in_order else 0
@@ -63,11 +70,24 @@ class PlaylistDownloadService:
                 is_audio,
                 make_in_order,
             )
+            try:
+                downloader.download(title_number)
+            except (DownloadCancelledError, DownloadCancelled):
+                raise
+            except (PyutubeError, YoutubeDLError) as error:
+                failed_count += 1
+                error_console.print(f"❗ {escape(self._describe(error))}")
 
-            if index == 0:
-                quality = downloader.download(title_number)
-                continue
+            # The quality is asked once, then reused for the other videos.
+            quality = quality or downloader.quality
 
-            downloader.quality = quality
-            downloader.refresh_video_service()
-            downloader.download(title_number)
+        if failed_count:
+            raise PyutubeError(
+                f"{failed_count} of {len(videos_selected)} videos could not be downloaded."
+            )
+
+    @staticmethod
+    def _describe(error: Exception) -> str:
+        if isinstance(error, YoutubeDLError):
+            return describe_error(error) or clean_message(error)
+        return str(error)

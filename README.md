@@ -62,13 +62,15 @@ Short version:
 > [!IMPORTANT]
 > **Facing `Sign in to confirm you’re not a bot`, `HTTP Error 403: Forbidden`, or `The page needs to be reloaded`?**
 >
-> YouTube enforces bot-detection and client-verification challenges. Pass your browser cookies and enable the challenge solver by forwarding options after `--`:
+> YouTube enforces bot-detection and client-verification challenges. Pass the cookies of your browser:
 >
 > ```bash
-> pyutube "<youtube-url>" -- --cookies-from-browser chrome --remote-components ejs:github
+> pyutube "<youtube-url>" --cookies-from-browser chrome
 > ```
 >
-> - Replace `chrome` with your preferred browser (e.g., `firefox`, `edge`, `brave`).
+> - Replace `chrome` with the browser where you are logged into YouTube. Supported browsers: `brave`, `chrome`, `chromium`, `edge`, `firefox`, `opera`, `safari`, `vivaldi`, `whale`.
+> - Update yt-dlp if the error stays: `pip install --upgrade "yt-dlp[default,secretstorage]"`.
+> - Install a JavaScript runtime (Deno, Node.js 22+, Bun, or QuickJS) to get all formats. Pyutube finds it automatically.
 > - When downloading single videos, ensure personal playlist parameters like `?list=LL` are removed from the URL.
 
 Check the CLI help:

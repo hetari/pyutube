@@ -5,8 +5,10 @@ from dataclasses import dataclass
 from typing import Dict, Optional
 
 import requests
+from rich.markup import escape
 from yt_dlp.version import __version__ as yt_dlp_version
 
+from pyutube.core.ytdlp_errors import YTDLP_UPDATE_COMMAND
 from pyutube.ui import console, error_console
 from pyutube.version import __version__
 
@@ -63,9 +65,14 @@ class UpdateChecker:
                 ):
                     continue
 
+                command = (
+                    YTDLP_UPDATE_COMMAND
+                    if package_name == "yt-dlp"
+                    else f"pip install --upgrade {package_name}"
+                )
                 console.print(
                     f"👉 A new version of [blue]{package_name}[/blue] is available: {latest_version}. "
-                    f"Update with: pip install --upgrade {package_name}",
+                    f"Update with: {escape(command)}",
                     style="warning",
                 )
         except Exception as error:

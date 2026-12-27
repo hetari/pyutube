@@ -138,7 +138,7 @@ class StreamSelectionService:
         self.quality = quality
         self.prompt_service = prompt_service or PromptService()
 
-    @yaspin(text=colored("getting media streams", "green"), spinner=Spinners.point)
+    @yaspin(text=colored("Reading the available formats", "green"), spinner=Spinners.point)
     def get_available_resolutions(self, video: VideoInfo) -> AvailableVideoStreams:
         """Return resolution labels, sizes, and the related formats."""
         formats = video.get("formats") or []
@@ -170,21 +170,15 @@ class StreamSelectionService:
     def get_video_streams(self, quality: str, streams: Sequence[FormatInfo]) -> FormatInfo:
         """Pick the best matching format for the requested quality cap."""
         if quality and quality.startswith(CANCEL_PREFIX):
-            raise DownloadCancelledError("User cancelled download.")
+            raise DownloadCancelledError()
 
         target_quality = self._normalize_quality(quality)
 
-        with yaspin(
-            text=colored("Downloading the video...", "green"),
-            color="green",
-            spinner=Spinners.dots13,
-        ):
-            stream = FormatFilter.find_stream_at_or_below_height(streams, target_quality)
-
-            if stream:
-                return stream
-
+        stream = FormatFilter.find_stream_at_or_below_height(streams, target_quality)
+        if stream is None:
             raise NoStreamAvailableError("No matching video quality was found.")
+
+        return stream
 
     def get_selected_stream(
         self,
@@ -202,7 +196,7 @@ class StreamSelectionService:
                 available.resolutions, available.sizes
             )
             if not selected_quality or selected_quality.startswith(CANCEL_PREFIX):
-                raise DownloadCancelledError("User cancelled download.")
+                raise DownloadCancelledError()
             self.quality = selected_quality
 
         return DownloadPreparation(

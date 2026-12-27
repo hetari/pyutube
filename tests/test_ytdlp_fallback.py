@@ -12,7 +12,7 @@ def test_ytdlp_service_raises_error_directly():
     """Verify YtDlpService propagates DownloadError directly without fallback retries."""
     service = YtDlpService("https://www.youtube.com/watch?v=test", "/tmp")
 
-    with patch("pyutube.services.YtDlpService.YoutubeDL") as mock_ydl_cls:
+    with patch("pyutube.services.YtDlpService.QuietYoutubeDL") as mock_ydl_cls:
         mock_inst = MagicMock()
         mock_inst.download.side_effect = DownloadError("Network issue")
         mock_ydl_cls.return_value.__enter__.return_value = mock_inst

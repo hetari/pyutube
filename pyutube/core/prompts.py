@@ -3,6 +3,7 @@
 from typing import Any, List, Optional, Tuple
 
 import inquirer
+from rich.markup import escape
 from termcolor import colored
 
 from pyutube.ui import console
@@ -52,7 +53,7 @@ class PromptService:
         return choice.split(" ~= ")[0]
 
     def ask_rename_file(self, filename: str) -> Optional[str]:
-        console.print(f"'{filename}' already exists. What do you want to do?", style="info")
+        console.print(f"'{escape(filename)}' already exists. What do you want to do?", style="info")
 
         question = inquirer.List(
             "rename",

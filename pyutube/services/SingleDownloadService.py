@@ -1,9 +1,9 @@
 """Download a single YouTube video or audio stream."""
 
-import os
-from typing import Any, Optional, Sequence
+from typing import Optional
 
-from pyutube.core.exceptions import NoStreamAvailableError
+from rich.markup import escape
+
 from pyutube.core.logger import logger
 from pyutube.services.FileConflictResolver import FileConflictResolver
 from pyutube.services.FileService import FileService
@@ -29,7 +29,6 @@ class SingleDownloadService:
         stream_selection_service: Optional[StreamSelectionService] = None,
         file_service: Optional[FileService] = None,
         conflict_resolver: Optional[FileConflictResolver] = None,
-        audio_converter: Optional[Any] = None,
     ) -> None:
         self.url = url
         self.path = path
@@ -49,26 +48,6 @@ class SingleDownloadService:
             self.quality
         )
         self.backend = YtDlpService(self.url, self.path, self.ytdlp_args)
-        self.audio_converter = audio_converter
-
-    def refresh_services(self) -> None:
-        """Rebuild child services when the target URL, quality, or path changes."""
-        self.search_service = VideoSearchService(self.url, self.ytdlp_args)
-        self.stream_selection_service = StreamSelectionService(self.quality)
-        self.backend = YtDlpService(self.url, self.path, self.ytdlp_args)
-
-    def refresh_video_service(self) -> None:
-        """Compatibility alias for refresh_services."""
-        self.refresh_services()
-
-    @property
-    def video_service(self) -> Any:
-        """Compatibility accessor returning self for historic facade methods."""
-        return self
-
-    def get_video_streams(self, quality: str, streams: Sequence[FormatInfo]) -> FormatInfo:
-        """Compatibility delegate to stream_selection_service."""
-        return self.stream_selection_service.get_video_streams(quality, streams)
 
     def prepare_download(self) -> DownloadPreparation:
         """Resolve the current video metadata and its downloadable formats."""
@@ -82,117 +61,75 @@ class SingleDownloadService:
             self.is_audio,
         )
         console.print(
-            f"Title: {preparation.video.get('title', 'Unknown')}\n",
+            f"Title: {escape(preparation.video.get('title') or 'Unknown')}\n",
             style="info",
         )
         self.quality = preparation.quality
         return preparation
 
-    def download(self, title_number: int = 0) -> Any:
+    def download(self, title_number: int = 0) -> None:
         """Download either audio only or the merged video package."""
         preparation = self.prepare_download()
-        video = preparation.video
-        streams = preparation.streams
-        video_audio = preparation.video_audio
-        self.quality = preparation.quality
 
         if self.is_audio:
-            self.download_audio(video, video_audio, title_number)
-            return True
+            self.download_audio(preparation.video, preparation.video_audio, title_number)
+            return
 
-        video_file = self.stream_selection_service.get_video_streams(self.quality, streams)
-        if not video_file:
-            raise NoStreamAvailableError("Something went wrong while downloading the video.")
+        video_stream = self.stream_selection_service.get_video_streams(
+            self.quality, preparation.streams
+        )
+        self.download_video(preparation.video, video_stream, title_number)
 
-        return self.download_video(video, video_file, title_number)
+    def _resolve_filename(
+        self,
+        video: VideoInfo,
+        media: Optional[FormatInfo],
+        is_audio: bool,
+        title_number: int,
+    ) -> Optional[str]:
+        """Return the filename to write, or None when the user skips the file."""
+        title = video.get("title") or video.get("fulltitle") or video.get("id") or ""
+        filename = self.file_service.generate_filename(media, is_audio=is_audio, title=title)
+        if self.make_playlist_in_order:
+            filename = f"{title_number}__{filename}"
+
+        return self.conflict_resolver.resolve(video, filename, self.path, is_audio)
 
     def download_audio(
         self,
         video: VideoInfo,
         video_audio: Optional[FormatInfo],
         title_number: int = 0,
-    ) -> str:
+    ) -> None:
         """Download the audio stream for a video."""
-        video_title = video.get("title") or video.get("fulltitle") or video.get("id")
-        audio_filename = self.file_service.generate_filename(
-            video_audio,
-            is_audio=True,
-            title=video_title or "",
-        )
-
-        if self.make_playlist_in_order:
-            base_name, extension = os.path.splitext(audio_filename)
-            audio_filename = f"{title_number}__{base_name}{extension}"
-
-        resolved_audio_filename = self.conflict_resolver.resolve(
-            video,
-            audio_filename,
-            self.path,
-            True,
-        )
-        if resolved_audio_filename is None:
-            if self.is_audio:
-                console.print("\n\n✅ Download completed", style="success")
-            return audio_filename
-
-        audio_filename = resolved_audio_filename
+        filename = self._resolve_filename(video, video_audio, True, title_number)
+        if filename is None:
+            return
 
         logger.log(
             "SingleDownloadService.download_audio",
-            {
-                "audio_filename": audio_filename,
-                "audio_format": self.audio_format,
-                "path": self.path,
-            },
+            {"audio_filename": filename, "audio_format": self.audio_format, "path": self.path},
         )
         console.print("⏳ Downloading the audio...", style="info")
-        self.backend.download_audio(audio_filename, self.audio_format)
-
-        if self.is_audio:
-            console.print("\n\n✅ Download completed", style="success")
-
-        return audio_filename
+        self.backend.download_audio(filename, self.audio_format)
+        console.print("✅ Download completed", style="success")
 
     def download_video(
         self,
         video: VideoInfo,
         video_stream: FormatInfo,
         title_number: int = 0,
-    ) -> str:
+    ) -> None:
         """Download the selected video format and let yt-dlp merge audio."""
-        video_title = video.get("title") or video.get("fulltitle") or video.get("id")
-        video_filename = self.file_service.generate_filename(
-            video_stream,
-            title=video_title or "",
-        )
+        filename = self._resolve_filename(video, video_stream, False, title_number)
+        if filename is None:
+            return
 
-        if self.make_playlist_in_order:
-            video_base_name, video_extension = os.path.splitext(video_filename)
-            video_filename = f"{title_number}__{video_base_name}{video_extension}"
-
-        resolved_video_filename = self.conflict_resolver.resolve(
-            video,
-            video_filename,
-            self.path,
-            self.is_audio,
-        )
-        if resolved_video_filename is None:
-            console.print("Using existing video file", style="info")
-            console.print("\n\n✅ Download completed", style="success")
-            return self.quality
-
-        video_filename = resolved_video_filename
-
+        format_id = str(video_stream.get("format_id") or "")
         logger.log(
             "SingleDownloadService.download_video",
-            {
-                "video_filename": video_filename,
-                "format_id": video_stream.get("format_id"),
-                "path": self.path,
-            },
+            {"video_filename": filename, "format_id": format_id, "path": self.path},
         )
         console.print("⏳ Downloading the video...", style="info")
-        self.backend.download_video(video_filename, str(video_stream.get("format_id") or ""))
-
-        console.print("\n\n✅ Download completed", style="success")
-        return self.quality
+        self.backend.download_video(filename, format_id)
+        console.print("✅ Download completed", style="success")
