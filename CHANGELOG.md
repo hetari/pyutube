@@ -1,3 +1,26 @@
+### 1.8.0 (2026-12-27)
+
+##### Breaking Changes
+
+*  require Python 3.11 or newer, which the required yt-dlp 2026.12.12 needs
+
+##### Chores
+
+*  update mypy configuration to skip imports for Click 8.x compatibility (9a97162c)
+
+##### Documentation Changes
+
+*  add troubleshooting guide for YouTube bot-detection and 403 errors (1cdc05d3)
+
+##### Bug Fixes
+
+*  repair YouTube downloads and yt-dlp option handling (9d29a923)
+*  correctly extract and test yt-dlp version in error reports (8c9cffd7)
+
+##### Refactors
+
+*  enhance type hints for playlist video selection and stream quality handling (080c921b)
+
 ### 1.7.0 (2026-09-15)
 
 ##### Chores
